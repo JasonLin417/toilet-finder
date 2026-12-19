@@ -250,7 +250,7 @@ function candidates(){
 }
 
 // 地圖
-const map=L.map("map",{zoomControl:true}).setView(DEFAULT_POS,15);
+const map=L.map("map",{zoomControl:true}).setView(DEFAULT_POS,14);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者'}).addTo(map);
 const pinLayer=L.layerGroup().addTo(map);
 let meMarker=null;
@@ -415,14 +415,14 @@ function locate(centerMap){
   setStatus("定位中…請允許使用你的位置。");
   navigator.geolocation.getCurrentPosition(p=>{
     userPos=[p.coords.latitude,p.coords.longitude];hasFix=true;drawMe();
-    if(centerMap)map.setView(userPos,16);
+    if(centerMap)map.setView(userPos,15);
     setStatus("已定位，依距離排序。");
     refresh();
   },err=>{
     if(!hasFix)setStatus(err&&err.code===1?"定位被拒絕：請用 Safari 開啟並允許位置，或到 iPhone 設定→隱私權→定位服務→Safari 網站開啟。先顯示台中市中心。":"無法定位，先顯示台中市中心，可用上方搜尋找地點。");
   },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
-$("locateBtn").addEventListener("click",()=>{locate(true);if(hasFix)map.setView(userPos,16);});
+$("locateBtn").addEventListener("click",()=>{locate(true);if(hasFix)map.setView(userPos,15);});
 
 let moveTimer=null;
 map.on("moveend",()=>{clearTimeout(moveTimer);moveTimer=setTimeout(renderPins,150);});

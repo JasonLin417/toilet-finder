@@ -1,4 +1,4 @@
-const CACHE = "toilet-v20";
+const CACHE = "toilet-v21";
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "toilets.json"];
 
 self.addEventListener("install", (e) => {
