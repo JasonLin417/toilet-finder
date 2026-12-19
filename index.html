@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>找廁所</title>
+<meta name="description" content="找附近的公廁，免費、免帳號，定位只在你的裝置上使用。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d9488">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="找廁所">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#f6f7f7;--card:#fff;--text:#17201e;--muted:#64706d;--line:#e2e8e6;--teal:#0d9488;--teal-d:#0b7a70;--chip:#eef4f3;--star:#f59e0b;--shadow:0 8px 28px rgba(10,40,36,.16)}
+@media(prefers-color-scheme:dark){:root{--bg:#101514;--card:#1a2220;--text:#eef4f2;--muted:#9fb0ab;--line:#2a3532;--chip:#22302c;--shadow:0 8px 28px rgba(0,0,0,.5)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;background:var(--bg);color:var(--text);display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+header{padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;background:var(--card);border-bottom:1px solid var(--line);z-index:600}
+.hrow{display:flex;align-items:center;gap:10px}
+.logo{width:36px;height:36px;border-radius:10px}
+h1{font-size:20px;margin:0;letter-spacing:.02em}
+.sub{font-size:12px;color:var(--muted);margin-top:1px}
+.searchrow{display:flex;gap:8px;margin-top:10px}
+.searchrow input{flex:1;min-width:0;font-size:16px;padding:10px 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--text);outline:none}
+.searchrow input:focus{border-color:var(--teal)}
+.btn{border:0;border-radius:999px;padding:10px 16px;font-size:15px;font-weight:600;background:var(--teal);color:#fff;cursor:pointer;white-space:nowrap}
+.btn:active{background:var(--teal-d)}
+.btn.ghost{background:var(--chip);color:var(--text)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 16px 4px;scrollbar-width:none;background:var(--card)}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--chip);color:var(--text);border-radius:999px;padding:5px 12px 5px 14px;font-size:14px;cursor:pointer}
+.chip.hasIcon{padding-left:6px}
+.chipIcon{flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid #fff;display:flex;align-items:center;justify-content:center;color:#fff}
+.chipIcon svg{width:12px;height:12px}
+.chipIcon .wc{font-size:6px;font-weight:800}
+.chip.on{background:var(--teal);border-color:var(--teal);color:#fff;font-weight:600}
+#mapWrap{position:relative;flex:none;height:38dvh;min-height:240px}
+#map{position:absolute;inset:0;background:#dfe8e5}
+.mapBtns{position:absolute;right:12px;bottom:12px;z-index:500;display:flex;flex-direction:column;gap:8px}
+.mapBtns button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:999px;padding:9px 14px;font-size:14px;font-weight:600;box-shadow:var(--shadow);cursor:pointer}
+#status{padding:8px 16px 0;font-size:13px;color:var(--muted)}
+#nearest{margin:8px 16px 4px;width:calc(100% - 32px);padding:14px;font-size:17px;border-radius:16px}
+#list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 12px calc(env(safe-area-inset-bottom) + 16px)}
+.item{display:flex;gap:10px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:8px 0;cursor:pointer}
+.item:active{border-color:var(--teal)}
+.item .main{flex:1;min-width:0}
+.name{font-weight:700;font-size:16px;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
+.tag.floor{background:rgba(13,148,136,.14);color:var(--teal);font-weight:700;font-size:12px;padding:3px 9px}
+.floorLine{margin-top:5px}
+.addr{font-size:13px;color:var(--muted);margin-top:2px;word-break:break-word}
+.tags{margin-top:6px;display:flex;flex-wrap:wrap;gap:5px}
+.tag{font-size:11px;background:var(--chip);border-radius:999px;padding:2px 8px;color:var(--muted)}
+.tag.grade{background:#fef3c7;color:#92400e}
+@media(prefers-color-scheme:dark){.tag.grade{background:#3a2f14;color:#fcd34d}}
+.dist{flex:none;text-align:right;font-weight:700;color:var(--teal);font-size:15px}
+.star{flex:none;border:0;background:none;font-size:22px;line-height:1;color:var(--muted);cursor:pointer;padding:2px}
+.star.on{color:var(--star)}
+.empty{text-align:center;color:var(--muted);padding:28px 16px;font-size:15px;line-height:1.7}
+footer{font-size:12px;color:var(--muted);line-height:1.7;padding:14px 6px 4px}
+.pin{position:relative;width:28px;height:28px;border-radius:50%;background:var(--teal);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;color:#fff}
+.pin svg{width:19px;height:19px}
+.pin .wc{font-size:9px;font-weight:800;letter-spacing:-.02em}
+.pin .favStar{position:absolute;top:-7px;right:-7px;color:#f59e0b;font-size:13px;text-shadow:0 1px 2px rgba(0,0,0,.4)}
+.kindIcon{flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;margin-top:1px}
+.kindIcon svg{width:19px;height:19px}
+.kindIcon .wc{font-size:9px;font-weight:800}
+.meDot{width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.25)}
+#sheet{position:fixed;inset:0;z-index:1000;display:none}
+#sheet.open{display:block}
+#sheetBg{position:absolute;inset:0;background:rgba(0,0,0,.42)}
+.sheetCard{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:22px 22px 0 0;padding:10px 20px calc(env(safe-area-inset-bottom) + 20px);max-height:82dvh;overflow-y:auto;box-shadow:var(--shadow)}
+.grab{width:42px;height:5px;border-radius:99px;background:var(--line);margin:4px auto 14px}
+.sheetCard h2{margin:0 36px 4px 0;font-size:20px;line-height:1.35;word-break:break-word;overflow-wrap:anywhere}
+.closeX{position:absolute;top:14px;right:16px;border:0;background:var(--chip);color:var(--text);width:32px;height:32px;border-radius:50%;font-size:16px;cursor:pointer}
+.dDist{color:var(--teal);font-weight:700;font-size:16px;margin:6px 0}
+.dAddr{color:var(--muted);font-size:14px;line-height:1.6;word-break:break-word}
+.navBtns{display:flex;gap:10px;margin-top:18px}
+.navBtns a{flex:1;text-align:center;text-decoration:none;padding:15px 8px;border-radius:16px;font-size:16px;font-weight:700}
+.navApple{background:var(--teal);color:#fff}
+.navGoogle{background:var(--chip);color:var(--text);border:1px solid var(--line)}
+.sheetActions{display:flex;gap:10px;margin-top:12px}
+.sheetActions button{flex:1;padding:12px;border-radius:14px}
+.danger{color:#dc2626!important}
+#addForm input{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--text);margin:8px 0;outline:none}
+.radioRow{display:flex;gap:8px;margin:8px 0 4px}
+.radioRow label{flex:1;text-align:center;border:1px solid var(--line);border-radius:14px;padding:11px 6px;font-size:14px;cursor:pointer;background:var(--chip)}
+.radioRow input{display:none}
+.radioRow label:has(input:checked){background:var(--teal);color:#fff;border-color:var(--teal);font-weight:600}
+.hint{font-size:13px;color:var(--muted);line-height:1.6}
+.leaflet-container{font-family:inherit}
+@media(min-width:760px){#mapWrap{height:46dvh}header,.chips,#status,#list{padding-left:max(16px,calc(50% - 420px));padding-right:max(16px,calc(50% - 420px))}#nearest{width:min(840px,calc(100% - 32px));margin-left:auto;margin-right:auto;display:block}.sheetCard{left:50%;right:auto;transform:translateX(-50%);width:min(560px,100%)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <img class="logo" src="icon-192.png" alt="">
+    <div><h1>找廁所</h1><div class="sub">附近公廁 · 免費 · 定位不回傳</div></div>
+  </div>
+  <div class="searchrow">
+    <input id="q" type="search" placeholder="搜尋名稱或地址（全台）" enterkeyhint="search" autocomplete="off">
+    <button class="btn ghost" id="clearQ" hidden>清除</button>
+  </div>
+</header>
+<nav class="chips" id="chips" aria-label="篩選"></nav>
+<div id="mapWrap">
+  <div id="map"></div>
+  <div class="mapBtns">
+    <button id="locateBtn">◎ 我的位置</button>
+    <button id="addBtn">＋ 新增地點</button>
+  </div>
+</div>
+<div id="status">正在定位…</div>
+<button class="btn" id="nearest">🚻 最近一間</button>
+<main id="list"></main>
+
+<div id="sheet" role="dialog" aria-modal="true">
+  <div id="sheetBg"></div>
+  <div class="sheetCard" id="sheetCard"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+const DEFAULT_POS=[24.1477,120.6736]; // 台中市中心
+let userPos=DEFAULT_POS.slice(), hasFix=false;
+let all=[], meta={}, filter="all", query="";
+let favorites=new Set(), userPlaces=[];
+try{favorites=new Set(JSON.parse(localStorage.getItem("toilet-favorites")||"[]"));}catch(e){}
+try{userPlaces=JSON.parse(localStorage.getItem("toilet-user-places")||"[]");}catch(e){userPlaces=[];}
+
+// 上排選項與圖釘分類一致：圖釘有什麼分類就有什麼選項（第三欄為圖釘分類 key）
+const FILTERS=[
+ ["all","全部"],["access","無障礙"],["family","親子尿布台"],["grade","特優優等"],
+ ["convenience","超商","convenience"],["gas","加油站","gas"],
+ ["transit","車站交通","transit"],["park","公園","park"],["mall","商場百貨","mall"],
+ ["gov","公家機關","gov"],["temple","宮廟","temple"],["hospital","醫院","hospital"],["other","其他","other"],
+ ["fav","收藏"]
+];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const favId=t=>t.name+"|"+t.lat+","+t.lng;
+function distM(a,b,c,d){const R=6371000,r=Math.PI/180;const x=(c-a)*r,y=(d-b)*r;const h=Math.sin(x/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin(y/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
+const fmtDist=m=>m<1000?Math.round(m)+" m":(m/1000).toFixed(1)+" km";
+function saveFav(){try{localStorage.setItem("toilet-favorites",JSON.stringify([...favorites]));}catch(e){}}
+function saveUser(){try{localStorage.setItem("toilet-user-places",JSON.stringify(userPlaces));}catch(e){}}
+function flagTags(t){const out=[];if(t.flags&1)out.push("無障礙");if(t.flags&2)out.push("親子");if(t.flags&4)out.push("尿布台");if(t.flags&8)out.push("性別友善");return out;}
+function sourceName(s){return s===0?"環境部建檔":s===1?"OpenStreetMap 補充":"自己新增";}
+// 分類圖示：判定規則與原生版一致（名稱關鍵字＋官方類別），同色同圖
+const svgIcon=p=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+"</svg>";
+const KINDS={
+  convenience:{label:"超商",color:"#f97316",icon:svgIcon('<path d="M4 7l1.2-3h13.6L20 7M4 7v13h16V7M3.5 7h17M9.5 20v-5.5h5V20"/>')},
+  gas:{label:"加油站",color:"#dc2626",icon:svgIcon('<path d="M5 21V5.5A1.5 1.5 0 0 1 6.5 4h5A1.5 1.5 0 0 1 13 5.5V21M3.5 21h11M13 10l3.2 3.2V18a1.8 1.8 0 0 0 3.6 0V9.5L17.5 7M7 7.5h4V11H7z"/>')},
+  park:{label:"公園",color:"#16a34a",icon:svgIcon('<path d="M12 3l4.5 6.5h-2.7L17.5 15h-11l3.7-5.5H7.5zM12 15v6"/>')},
+  transit:{label:"車站交通",color:"#2563eb",icon:svgIcon('<rect x="5" y="3.5" width="14" height="13" rx="2.5"/><path d="M5 11h14M8.5 20.5L10 16.5M15.5 20.5L14 16.5"/><circle cx="9" cy="13.8" r=".6" fill="currentColor"/><circle cx="15" cy="13.8" r=".6" fill="currentColor"/>')},
+  mall:{label:"商場百貨",color:"#7c3aed",icon:svgIcon('<path d="M5.5 8h13l-1.1 12.5H6.6zM9 10.5V6.5a3 3 0 0 1 6 0v4"/>')},
+  gov:{label:"公家機關",color:"#475569",icon:svgIcon('<path d="M3.5 9.5L12 4l8.5 5.5M5 21v-9M9.7 21v-9M14.3 21v-9M19 21v-9M3.5 21h17"/>')},
+  temple:{label:"宮廟",color:"#8b2b1b",icon:'<svg viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M5.8 6.2Q7.8 7.9 10 8.1H14Q16.2 7.9 18.2 6.2L16.6 4.9Q12 4 7.4 4.9ZM1.2 10.2Q4.6 12.3 7.6 12.5H16.4Q19.4 12.3 22.8 10.2L20 8.6Q12 7.6 4 8.6ZM5.8 13.3h12.4v7.1H5.8ZM4.6 20.4h14.8v1.4H4.6ZM10.2 21.8V16.4Q10.2 14.9 12 14.9Q13.8 14.9 13.8 16.4V21.8ZM7.1 15.5h1.6V18H7.1ZM15.3 15.5h1.6V18h-1.6Z"/><circle cx="12" cy="2.85" r="0.95"/><rect x="11.55" y="3.6" width="0.9" height="1"/></svg>'},
+  hospital:{label:"醫院",color:"#d6336c",icon:'<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9.2 3.5h5.6v5.7h5.7v5.6h-5.7v5.7H9.2v-5.7H3.5V9.2h5.7z"/></svg>'},
+  other:{label:"其他",color:"#0d9488",icon:'<span class="wc">WC</span>'}
+};
+const CUSTOM_COLOR="#db2777";
+// 加油站判定：很多站名不含「加油站」（如「台灣中油-水湳站」），認油公司關鍵字；
+// 台塑/福懋/速邁樂/北基/久井/統一精工需同時有「站」，辦公大樓類排除。與原生版一致。
+function isGas(t){
+  const n=t.name||"";
+  if(/大樓|總公司|辦公大樓|煉油廠|油庫/.test(n)&&!n.includes("加油站"))return false;
+  if(/加油站|加油|中油|台亞|台塑石油|山隆|全國加油|西歐/.test(n))return true;
+  return n.includes("站")&&/台塑|福懋|速邁樂|北基國際|久井|統一精工/.test(n);
+}
+// 宮廟判定：宗教禮儀場所且名稱含宮/廟/寺/壇/祠/巖/道觀，或名稱以這些字結尾
+// （含「宮公」「廟旁」「宮停車場」）。清真寺/教會/天主堂不判，「景觀」不算。
+function isTemple(t){
+  const n=t.name||"",c=t.category||"";
+  if(/清真|教會|天主堂|基督|浸信|禮拜堂/.test(n))return false;
+  if(c==="宗教禮儀場所"&&(/[宮廟寺壇祠巖巌]/.test(n)||n.includes("道觀")))return true;
+  let b=n.replace(/（[^）]*）$/,"").replace(/(地下\d+[樓Ff]|[Bb]\d+[Ff]?|\d+[Ff]|\d+樓|[一二三四五六七八九十]樓)$/,"");
+  if(b.endsWith("景觀"))return false;
+  if(b.endsWith("道觀"))return true;
+  b=b.replace(/(活動中心|停車場|廣場|公|旁)$/,"");
+  return /[宮廟寺壇祠巖巌]$/.test(b);
+}
+function placeKind(t){
+  const n=t.name||"",low=n.toLowerCase(),c=t.category||"";
+  if(/統一超商|7-11|7-eleven|全家|萊爾富|ok便利|ok超商|便利商店/.test(low))return"convenience";
+  if(isGas(t))return"gas";
+  if(isTemple(t))return"temple";
+  if(c==="交通"||/車站|捷運|高鐵|火車站/.test(n))return"transit";
+  if(/醫院|診所|醫療中心|醫學中心|榮總/.test(n))return"hospital";
+  if(c==="公園"||n.includes("公園"))return"park";
+  if(/百貨|商場|購物中心|購物廣場|購物城|賣場|量販|家樂福|全聯|大潤發|愛買|好市多|outlet|超市|市場|夜市|新光三越|sogo|夢時代|漢神|巨城|誠品|義大世界|華泰名品|麗寶|京站|微風|統一時代|大遠百|mall/.test(low))return"mall";
+  if(c==="民眾洽公場所"||/政府|公所|戶政|地政|警察局|派出所|消防局|消防隊|衛生所|稅務|監理站|法院|郵局|圖書館|里辦公室|活動中心/.test(n))return"gov";
+  return"other";
+}
+// 效能：分類/搜尋字串/顯示名稱/樓層在載入時算一次存起來，
+// 篩選與渲染直接取用，不再每次點選對 1.6 萬筆重跑關鍵字判定。
+function prepare(t){
+  t.kind=placeKind(t);
+  t._search=(t.name+" "+t.address).toLowerCase();
+  const sf=splitFloor(t.name);t._disp=sf.name;t._floor=sf.floor;
+  return t;
+}
+function kindColor(t){return t.source===2?CUSTOM_COLOR:KINDS[t.kind].color;}
+function kindIconHtml(t){const k=KINDS[t.kind];
+  return '<div class="kindIcon" style="background:'+kindColor(t)+'" title="'+k.label+'">'+k.icon+"</div>";}
+// 樓層獨立解析成標籤顯示：合併後名稱變長、樓層在尾端，列表截斷會把樓層切掉
+function splitFloor(name){
+  const s=String(name||"");
+  let m=s.match(/^(.*?)（([^）]*(?:多樓層|\d+F|樓)[^）]*)）$/);
+  if(m&&m[1].trim().length>=2)return{name:m[1].trim(),floor:m[2]};
+  m=s.match(/^(.*?)(地下\d+[樓Ff]|[Bb]\d+[Ff]?|\d+[Ff]|\d+樓|[一二三四五六七八九十]樓)$/);
+  if(m&&m[1].replace(/[\s\-－—_·・]+$/,"").length>=2)
+    return{name:m[1].replace(/[\s\-－—_·・]+$/,""),floor:m[2]};
+  return{name:s,floor:""};
+}
+function floorTagHtml(t){const f=t._floor;
+  return f?'<div class="tags floorLine"><span class="tag floor">樓層 '+esc(f)+"</span></div>":"";}
+function matchFilter(t){
+  // 分類篩選與圖釘 placeKind 完全同一套：按宮廟只剩廟圖釘，依此類推
+  if(KINDS[filter])return t.kind===filter;
+  switch(filter){
+    case "all":return true;
+    case "fav":return favorites.has(favId(t));
+    case "access":return !!(t.flags&1);
+    case "family":return !!(t.flags&2||t.flags&4);
+    case "grade":return t.grade==="特優級"||t.grade==="優等級";
+  }return true;
+}
+// 距離＋排序快取：位置移動 <50m 且自己新增筆數不變時沿用，
+// 切換篩選/搜尋只對已排序清單過濾，不重算距離、不重排序。
+let sortedCache=null,sortedPos=null,sortedUserCount=-1;
+function sortedPool(){
+  if(sortedCache&&sortedUserCount===userPlaces.length
+     &&distM(sortedPos[0],sortedPos[1],userPos[0],userPos[1])<50)return sortedCache;
+  const list=all.concat(userPlaces);
+  for(const t of list)t._d=distM(userPos[0],userPos[1],t.lat,t.lng);
+  list.sort((a,b)=>a._d-b._d);
+  sortedCache=list;sortedPos=userPos.slice();sortedUserCount=userPlaces.length;
+  return list;
+}
+function candidates(){
+  let list=sortedPool();
+  if(query){const q=query.toLowerCase();list=list.filter(t=>t._search.includes(q));}
+  return list.filter(matchFilter);
+}
+
+// 地圖
+const map=L.map("map",{zoomControl:true}).setView(DEFAULT_POS,15);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者'}).addTo(map);
+const pinLayer=L.layerGroup().addTo(map);
+let meMarker=null;
+function drawMe(){
+  if(meMarker)meMarker.setLatLng(userPos);
+  else meMarker=L.marker(userPos,{icon:L.divIcon({className:"",html:'<div class="meDot"></div>',iconSize:[18,18],iconAnchor:[9,9]}),interactive:false}).addTo(map);
+}
+function pinIcon(t,big){
+  const k=KINDS[t.kind],size=big?32:28;
+  return L.divIcon({className:"",
+    html:'<div class="pin" style="background:'+kindColor(t)+';width:'+size+'px;height:'+size+'px">'+k.icon+
+      (favorites.has(favId(t))?'<span class="favStar">★</span>':"")+"</div>",
+    iconSize:[size,size],iconAnchor:[size/2,size/2]});
+}
+let currentList=[];
+function refresh(){
+  currentList=candidates();
+  renderList();renderPins();
+}
+function renderPins(){
+  pinLayer.clearLayers();
+  const bounds=map.getBounds(),c=map.getCenter();
+  let inView=currentList.filter(t=>bounds.contains([t.lat,t.lng]));
+  for(const t of inView)t._dc=distM(c.lat,c.lng,t.lat,t.lng);
+  inView.sort((a,b)=>a._dc-b._dc);
+  const nearest=currentList[0];
+  for(const t of inView.slice(0,100)){
+    L.marker([t.lat,t.lng],{icon:pinIcon(t,t===nearest)})
+      .on("click",()=>openDetail(t)).addTo(pinLayer);
+  }
+}
+function tagsHtml(t){
+  const k=KINDS[t.kind];
+  let h='<span class="tag" style="background:'+k.color+';color:#fff;font-weight:700">'+k.label+"</span>";
+  if(t.grade)h+='<span class="tag grade">'+esc(t.grade)+"</span>";
+  if(t.category)h+='<span class="tag">'+esc(t.category)+"</span>";
+  for(const f of flagTags(t))h+='<span class="tag">'+f+"</span>";
+  return h?'<div class="tags">'+h+"</div>":"";
+}
+function renderList(){
+  const el=$("list");const top=currentList.slice(0,50);
+  if(!top.length){
+    el.innerHTML='<div class="empty">找不到符合的地點。<br>換個篩選或搜尋關鍵字試試。</div>'+footerHtml();return;
+  }
+  el.innerHTML=top.map((t,i)=>{
+    const fav=favorites.has(favId(t));
+    return '<div class="item" data-i="'+i+'">'+kindIconHtml(t)+'<div class="main"><div class="name">'+esc(t._disp)+'</div>'+
+      floorTagHtml(t)+
+      (t.address?'<div class="addr">'+esc(t.address)+"</div>":"")+tagsHtml(t)+
+      '</div><div class="dist">'+fmtDist(t._d)+'</div>'+
+      '<button class="star'+(fav?" on":"")+'" data-star="'+i+'" aria-label="收藏">'+(fav?"★":"☆")+"</button></div>";
+  }).join("")+footerHtml();
+  el.querySelectorAll(".item").forEach(n=>n.addEventListener("click",e=>{
+    if(e.target.closest("[data-star]"))return;
+    const t=top[+n.dataset.i];map.setView([t.lat,t.lng],Math.max(map.getZoom(),16));openDetail(t);
+  }));
+  el.querySelectorAll("[data-star]").forEach(b=>b.addEventListener("click",()=>{
+    toggleFav(top[+b.dataset.star]);
+  }));
+}
+function footerHtml(){
+  const src=(meta.sources&&meta.sources.length)?meta.sources.join("、"):"環境部全國公廁建檔、OpenStreetMap";
+  const date=meta.generated||meta.version||"";
+  return "<footer>資料來源："+esc(src)+(date?"<br>資料日期："+esc(date):"")+
+    "<br>建檔資料非即時，開放狀態與設施以現場為準。網頁版沒有 Apple 地圖即時搜尋補充層（原生版有）。"+
+    "<br>定位只在你的裝置上使用，不會回傳；收藏與自己新增的地點只存在這台裝置。</footer>";
+}
+function toggleFav(t){
+  const id=favId(t);
+  if(favorites.has(id))favorites.delete(id);else favorites.add(id);
+  saveFav();refresh();
+  if($("sheet").classList.contains("open")&&sheetPlace===t)openDetail(t);
+}
+
+// 詳情
+let sheetPlace=null;
+function openSheet(html){$("sheetCard").innerHTML='<div class="grab"></div>'+html;$("sheet").classList.add("open");}
+function closeSheet(){$("sheet").classList.remove("open");sheetPlace=null;}
+$("sheetBg").addEventListener("click",closeSheet);
+function openDetail(t){
+  sheetPlace=t;
+  const d=distM(userPos[0],userPos[1],t.lat,t.lng);
+  const fav=favorites.has(favId(t));
+  const apple="https://maps.apple.com/?daddr="+t.lat+","+t.lng+"&dirflg=w";
+  const google="https://www.google.com/maps/dir/?api=1&destination="+t.lat+","+t.lng+"&travelmode=walking";
+  openSheet(
+    '<button class="closeX" id="closeBtn" aria-label="關閉">✕</button>'+
+    '<h2>'+esc(t._disp)+"</h2>"+floorTagHtml(t)+
+    '<div class="dDist">距離約 '+fmtDist(d)+"</div>"+
+    (t.address?'<div class="dAddr">'+esc(t.address)+"</div>":"")+
+    tagsHtml(t)+
+    '<div class="dAddr" style="margin-top:8px">來源：'+sourceName(t.source)+(t.grade?"　評鑑："+esc(t.grade):"")+"</div>"+
+    '<div class="navBtns"><a class="navApple" href="'+apple+'" target="_blank" rel="noopener">Apple 地圖導航</a>'+
+    '<a class="navGoogle" href="'+google+'" target="_blank" rel="noopener">Google 地圖導航</a></div>'+
+    '<div class="sheetActions"><button class="btn ghost" id="favBtn">'+(fav?"★ 已收藏":"☆ 加入收藏")+"</button>"+
+    (t.source===2?'<button class="btn ghost danger" id="delBtn">刪除這個地點</button>':"")+"</div>"
+  );
+  $("closeBtn").addEventListener("click",closeSheet);
+  $("favBtn").addEventListener("click",()=>toggleFav(t));
+  const del=$("delBtn");
+  if(del)del.addEventListener("click",()=>{
+    if(!confirm("刪除「"+t.name+"」？"))return;
+    userPlaces=userPlaces.filter(p=>p!==t);saveUser();closeSheet();refresh();
+  });
+}
+
+// 新增地點
+$("addBtn").addEventListener("click",()=>{
+  openSheet(
+    '<button class="closeX" id="closeBtn" aria-label="關閉">✕</button><h2>新增地點</h2>'+
+    '<div id="addForm"><input id="addName" type="text" placeholder="名稱（例如：巷口公廁）" maxlength="60">'+
+    '<div class="radioRow"><label><input type="radio" name="addPos" value="me" checked>用我的定位</label>'+
+    '<label><input type="radio" name="addPos" value="center">用地圖中心</label></div>'+
+    '<p class="hint">只存在這台裝置，不會上傳。用地圖中心時，先把地圖移到正確位置再新增。</p>'+
+    '<button class="btn" id="addSave" style="width:100%;padding:14px;border-radius:16px">儲存</button></div>'
+  );
+  $("closeBtn").addEventListener("click",closeSheet);
+  $("addSave").addEventListener("click",()=>{
+    const name=$("addName").value.trim();
+    if(!name){alert("請輸入名稱");return;}
+    const mode=document.querySelector('input[name="addPos"]:checked').value;
+    const c=map.getCenter();
+    const pos=mode==="me"?userPos:[c.lat,c.lng];
+    const t={name:name,address:"",lat:+pos[0].toFixed(6),lng:+pos[1].toFixed(6),grade:"",category:"自己新增",flags:0,source:2};
+    userPlaces.push(prepare(t));saveUser();closeSheet();refresh();openDetail(t);
+  });
+});
+
+// 篩選膠囊
+$("chips").innerHTML=FILTERS.map(([k,label,kind])=>{
+  const icon=kind?'<span class="chipIcon" style="background:'+KINDS[kind].color+'">'+KINDS[kind].icon+"</span>"
+    :(k==="fav"?'<span class="chipIcon" style="background:#f59e0b">★</span>':"");
+  return '<button class="chip'+(icon?" hasIcon":"")+(k==="all"?" on":"")+'" data-f="'+k+'">'+icon+label+"</button>";
+}).join("");
+$("chips").addEventListener("click",e=>{
+  const b=e.target.closest("[data-f]");if(!b)return;
+  filter=b.dataset.f;
+  document.querySelectorAll(".chip").forEach(c=>c.classList.toggle("on",c===b));
+  refresh();
+});
+
+// 搜尋
+let qTimer=null;
+$("q").addEventListener("input",e=>{
+  clearTimeout(qTimer);
+  qTimer=setTimeout(()=>{query=e.target.value.trim();$("clearQ").hidden=!query;refresh();},250);
+});
+$("clearQ").addEventListener("click",()=>{$("q").value="";query="";$("clearQ").hidden=true;refresh();});
+
+// 最近一間
+$("nearest").addEventListener("click",()=>{
+  const t=currentList[0];
+  if(!t){alert("目前篩選下找不到地點");return;}
+  map.setView([t.lat,t.lng],Math.max(map.getZoom(),16));
+  openDetail(t);
+});
+
+// 定位
+function setStatus(s){$("status").textContent=s;}
+function locate(centerMap){
+  if(!navigator.geolocation){setStatus("這台裝置不支援定位，先顯示台中市中心，可用搜尋找地點。");return;}
+  navigator.geolocation.getCurrentPosition(p=>{
+    userPos=[p.coords.latitude,p.coords.longitude];hasFix=true;drawMe();
+    if(centerMap)map.setView(userPos,16);
+    setStatus("已定位，依距離排序。");
+    refresh();
+  },()=>{
+    if(!hasFix)setStatus("無法定位（可能未允許），先顯示台中市中心，可用上方搜尋找地點。");
+  },{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+}
+$("locateBtn").addEventListener("click",()=>{locate(true);if(hasFix)map.setView(userPos,16);});
+
+let moveTimer=null;
+map.on("moveend",()=>{clearTimeout(moveTimer);moveTimer=setTimeout(renderPins,150);});
+
+// 載入資料
+fetch("toilets.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(data=>{
+  meta=data;
+  all=(data.toilets||[]).map(a=>prepare({name:a[0]||"",address:a[1]||"",lat:+a[2],lng:+a[3],grade:a[4]||"",category:a[5]||"",flags:+a[6]||0,source:+a[7]||0}))
+    .filter(t=>isFinite(t.lat)&&isFinite(t.lng));
+  refresh();
+}).catch(()=>{setStatus("資料載入失敗，請檢查網路後重新整理。");refresh();});
+
+userPlaces.forEach(prepare);
+drawMe();refresh();locate(true);
+
+if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(()=>{});}
+</script>
+</body>
+</html>
