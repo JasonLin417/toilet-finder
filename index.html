@@ -13,6 +13,19 @@
 <meta name="apple-mobile-web-app-title" content="找廁所">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preconnect" href="https://tile.openstreetmap.org">
+<script>
+// 載入加速：不等 Leaflet 下載完，head 就先平行抓廁所資料與定位
+window.__dataPromise=fetch("toilets.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();});
+window.__dataPromise.catch(()=>{});
+window.__geoPromise=navigator.geolocation?new Promise(res=>{
+  navigator.geolocation.getCurrentPosition(
+    p=>res({pos:[p.coords.latitude,p.coords.longitude]}),
+    err=>res({err:err}),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+}):Promise.resolve({err:null,unsupported:true});
+</script>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
 :root{--bg:#f6f7f7;--card:#fff;--text:#17201e;--muted:#64706d;--line:#e2e8e6;--teal:#0d9488;--teal-d:#0b7a70;--chip:#eef4f3;--star:#f59e0b;--shadow:0 8px 28px rgba(10,40,36,.16)}
@@ -129,14 +142,14 @@ footer{font-size:12px;color:var(--muted);line-height:1.7;padding:14px 6px 4px}
 "use strict";
 const DEFAULT_POS=[24.1477,120.6736]; // 台中市中心
 let userPos=DEFAULT_POS.slice(), hasFix=false;
-let all=[], meta={}, filter="all", query="";
+let all=[], meta={}, filter="all", query="", dataLoading=true;
 let favorites=new Set(), userPlaces=[];
 try{favorites=new Set(JSON.parse(localStorage.getItem("toilet-favorites")||"[]"));}catch(e){}
 try{userPlaces=JSON.parse(localStorage.getItem("toilet-user-places")||"[]");}catch(e){userPlaces=[];}
 
 // 上排選項與圖釘分類一致：圖釘有什麼分類就有什麼選項（第三欄為圖釘分類 key）
 const FILTERS=[
- ["all","全部"],["access","無障礙"],["family","親子尿布台"],["grade","特優優等"],
+ ["all","全部"],["access","無障礙"],["family","親子尿布台"],["grade","特優 優等"],
  ["convenience","超商","convenience"],["gas","加油站","gas"],
  ["transit","車站交通","transit"],["park","公園","park"],["mall","商場百貨","mall"],
  ["gov","公家機關","gov"],["temple","宮廟","temple"],["hospital","醫院","hospital"],["other","其他","other"],
@@ -233,14 +246,14 @@ function matchFilter(t){
 }
 // 距離＋排序快取：位置移動 <50m 且自己新增筆數不變時沿用，
 // 切換篩選/搜尋只對已排序清單過濾，不重算距離、不重排序。
-let sortedCache=null,sortedPos=null,sortedUserCount=-1;
+let sortedCache=null,sortedPos=null,sortedUserCount=-1,sortedAllCount=-1;
 function sortedPool(){
-  if(sortedCache&&sortedUserCount===userPlaces.length
+  if(sortedCache&&sortedUserCount===userPlaces.length&&sortedAllCount===all.length
      &&distM(sortedPos[0],sortedPos[1],userPos[0],userPos[1])<50)return sortedCache;
   const list=all.concat(userPlaces);
   for(const t of list)t._d=distM(userPos[0],userPos[1],t.lat,t.lng);
   list.sort((a,b)=>a._d-b._d);
-  sortedCache=list;sortedPos=userPos.slice();sortedUserCount=userPlaces.length;
+  sortedCache=list;sortedPos=userPos.slice();sortedUserCount=userPlaces.length;sortedAllCount=all.length;
   return list;
 }
 function candidates(){
@@ -293,7 +306,7 @@ function tagsHtml(t){
 function renderList(){
   const el=$("list");const top=currentList.slice(0,50);
   if(!top.length){
-    el.innerHTML='<div class="empty">找不到符合的地點。<br>換個篩選或搜尋關鍵字試試。</div>'+footerHtml();return;
+    el.innerHTML='<div class="empty">'+(dataLoading?"資料載入中…":"找不到符合的地點。<br>換個篩選或搜尋關鍵字試試。")+'</div>'+footerHtml();return;
   }
   el.innerHTML=top.map((t,i)=>{
     const fav=favorites.has(favId(t));
@@ -403,24 +416,32 @@ $("clearQ").addEventListener("click",()=>{$("q").value="";query="";$("clearQ").h
 // 最近一間
 $("nearest").addEventListener("click",()=>{
   const t=currentList[0];
-  if(!t){alert("目前篩選下找不到地點");return;}
+  if(!t){alert(dataLoading?"資料載入中，請稍候":"目前篩選下找不到地點");return;}
   map.setView([t.lat,t.lng],Math.max(map.getZoom(),16));
   openDetail(t);
 });
 
 // 定位
 function setStatus(s){$("status").textContent=s;}
+let geoUsed=false;
 function locate(centerMap){
   if(!navigator.geolocation){setStatus("這台裝置不支援定位，先顯示台中市中心，可用搜尋找地點。");return;}
   setStatus("定位中…請允許使用你的位置。");
-  navigator.geolocation.getCurrentPosition(p=>{
-    userPos=[p.coords.latitude,p.coords.longitude];hasFix=true;drawMe();
-    if(centerMap)map.setView(userPos,15);
-    setStatus("已定位，依距離排序。");
-    refresh();
-  },err=>{
-    if(!hasFix)setStatus(err&&err.code===1?"定位被拒絕：請用 Safari 開啟並允許位置，或到 iPhone 設定→隱私權→定位服務→Safari 網站開啟。先顯示台中市中心。":"無法定位，先顯示台中市中心，可用上方搜尋找地點。");
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
+  const done=r=>{
+    if(r.pos){
+      userPos=r.pos;hasFix=true;drawMe();
+      if(centerMap)map.setView(userPos,15);
+      setStatus("已定位，依距離排序。");
+      refresh();
+    }else if(!hasFix){
+      setStatus(r.err&&r.err.code===1?"定位被拒絕：請用 Safari 開啟並允許位置，或到 iPhone 設定→隱私權→定位服務→Safari 網站開啟。先顯示台中市中心。":"無法定位，先顯示台中市中心，可用上方搜尋找地點。");
+    }
+  };
+  if(!geoUsed&&window.__geoPromise){geoUsed=true;window.__geoPromise.then(done);return;}
+  navigator.geolocation.getCurrentPosition(
+    p=>done({pos:[p.coords.latitude,p.coords.longitude]}),
+    err=>done({err:err}),
+    {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
 $("locateBtn").addEventListener("click",()=>{locate(true);if(hasFix)map.setView(userPos,15);});
 
@@ -428,12 +449,13 @@ let moveTimer=null;
 map.on("moveend",()=>{clearTimeout(moveTimer);moveTimer=setTimeout(renderPins,150);});
 
 // 載入資料
-fetch("toilets.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();}).then(data=>{
+(window.__dataPromise||fetch("toilets.json").then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})).then(data=>{
+  dataLoading=false;
   meta=data;
   all=(data.toilets||[]).map(a=>prepare({name:a[0]||"",address:a[1]||"",lat:+a[2],lng:+a[3],grade:a[4]||"",category:a[5]||"",flags:+a[6]||0,source:+a[7]||0}))
     .filter(t=>isFinite(t.lat)&&isFinite(t.lng));
   refresh();
-}).catch(()=>{setStatus("資料載入失敗，請檢查網路後重新整理。");refresh();});
+}).catch(()=>{dataLoading=false;setStatus("資料載入失敗，請檢查網路後重新整理。");refresh();});
 
 userPlaces.forEach(prepare);
 drawMe();refresh();locate(true);
